@@ -11,13 +11,31 @@
 #   bodies): upstream's PHP 8.2.36 fixes, php-src 41c0941a and 28014fd0,
 #   cherry-picked onto 7.4.33 after the php2shell patch. There is no upstream
 #   7.4 release of these; each patch's message says what the backport changed.
+# - the CVE-2026-128988-150185, -150387, -150690, -150728, -151070 and -151083
+#   patches and php-7.4-GHSA-626f-5vcj-8h2p.patch (CVE-2024-8928): upstream's
+#   PHP 8.2.37 fixes, as backported to 7.4 by Remi Collet
+#   (github.com/remicollet/php-src-security), plus his CVE-2024-8929 and
+#   CVE-2025-1218 backports, which -151083 builds on. The GHSA one is named by
+#   GHSA ID because it changes code the php2shell patch adds, and a CVE-2024
+#   name would sort before that patch.
+# - php-7.4-mysqlnd-row-cleanup.patch adapts the CVE-2024-8929 fix to 7.4, and
+#   php-7.4-mysqlnd-big5.patch is php-src df4dd82e, an SQL injection upstream
+#   fixed in 8.2 as an ordinary bug. The first must sort after the CVE-2024-8929
+#   and CVE-2025-1218 patches.
+# - the php-7.4-older-NN patches: the rest of the CVE fixes on Remi Collet's
+#   branch that affect what this image builds, one file per CVE. They are
+#   numbered because they must apply in that order, after the patches above.
+#   README.md lists them.
+# - php-7.4-prepared-column-count.patch: a crash when a prepared statement's
+#   number of columns changes between two runs. php-src bfa69d27bc and ca5d4821
+#   plus what 7.4 needs on top. It applies last.
 #
 # The php2shell patch changes inline code in Zend headers (HT_HASH_RESET, the
 # zend_multiply.h overflow checks), so every extension is built on this stage,
 # against those headers, rather than taken from Alpine's php7-* packages, built
 # for Alpine's own PHP.
 #
-# This is a bridge until babble_web moves to PHP 8 (babble_web#1162).
+# This is a bridge until our apps move to PHP 8.
 FROM php:7.4.33-fpm-alpine3.15@sha256:6e48c96408fe0835a0f8bd736692721f222aeac4cff0de102780687a768eb55c AS php-patched
 
 COPY patches/ /usr/src/patches/
@@ -38,6 +56,11 @@ RUN set -eux; \
     docker-php-source extract; \
     cd /usr/src/php; \
     for p in /usr/src/patches/*.patch; do patch -p1 < "$p"; done; \
+    # docker-php-ext-install compiles extensions from this tarball, so it has to
+    # carry the patches too: one of them is for gd. PHP's signature no longer
+    # matches it.
+    XZ_OPT=-T0 tar -cJf /usr/src/php.tar.xz -C /usr/src --exclude=.docker-extracted php; \
+    rm /usr/src/php.tar.xz.asc; \
     gnuArch="$(dpkg-architecture --query DEB_BUILD_GNU_TYPE)"; \
     ./configure --build="$gnuArch" --with-config-file-path="$PHP_INI_DIR" \
         --with-config-file-scan-dir="$PHP_INI_DIR/conf.d" --enable-option-checking=fatal \
@@ -99,6 +122,12 @@ RUN set -eux; \
     b="$(tr -cd B < "$d/sess_t" | wc -c)"; \
     if [ "$b" -eq 0 ] || [ "$b" -ge 8192 ]; then echo "CVE-2026-126714 check: the session write was not cut short ($b of 8192 bytes written)" >&2; exit 1; fi; \
     if grep -q A "$d/sess_t"; then echo "CVE-2026-126714: a cut-short session write kept the old session's tail" >&2; exit 1; fi; \
+    # CVE-2024-8928: the php2shell patch ends PHP on the spot when it runs out
+    # of memory_limit, which must not leave its temporary files on the disk.
+    mkdir "$d/tmp"; \
+    n="$(php -c /etc/php/php.ini -d memory_limit=8M -d sys_temp_dir="$d/tmp" -r '$f = fopen("php://temp/maxmemory:0", "w+"); fwrite($f, "x"); fwrite(STDOUT, count(glob(sys_get_temp_dir() . "/*"))); str_repeat("A", 16 << 20); fwrite(STDOUT, " survived");' 2>/dev/null)" || :; \
+    if [ "$n" != 1 ]; then echo "CVE-2024-8928 check: expected 1 temporary file and then an out-of-memory exit, got '$n'" >&2; exit 1; fi; \
+    if [ -n "$(ls -A "$d/tmp")" ]; then echo "CVE-2024-8928: running out of memory left a temporary file behind" >&2; exit 1; fi; \
     rm -rf "$d"
 
 WORKDIR /usr/share/nginx/html

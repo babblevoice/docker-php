@@ -1,0 +1,35 @@
+From 50db1164c9d5eaf30a8e1d56b25a3fddb2cbe4c6 Mon Sep 17 00:00:00 2001
+From: Pierrick Charron <pierrick@php.net>
+Date: Thu, 9 Jun 2022 22:03:24 -0400
+Subject: [PATCH] Fix bad integer promotion in mysqlnd big5 charset detection
+
+On x86 a byte above 0x7F was sign-extended before the comparison, so no big5
+lead byte was ever recognised. PDO::quote() and emulated prepares on a big5
+connection then escaped the second half of a character on its own, which
+allows SQL injection, as CVE-2026-151070 does for gb18030.
+
+This is php-src df4dd82e (PHP 8.2), unaltered.
+---
+ ext/mysqlnd/mysqlnd_charset.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/ext/mysqlnd/mysqlnd_charset.c b/ext/mysqlnd/mysqlnd_charset.c
+index 386f65ed..e0530875 100644
+--- a/ext/mysqlnd/mysqlnd_charset.c
++++ b/ext/mysqlnd/mysqlnd_charset.c
+@@ -190,9 +190,9 @@ static unsigned int mysqlnd_mbcharlen_utf8(const unsigned int utf8)
+ 
+ 
+ /* {{{ big5 functions */
+-#define valid_big5head(c)	(0xA1 <= (unsigned int)(c) && (unsigned int)(c) <= 0xF9)
+-#define valid_big5tail(c)	((0x40 <= (unsigned int)(c) && (unsigned int)(c) <= 0x7E) || \
+-							(0xA1 <= (unsigned int)(c) && (unsigned int)(c) <= 0xFE))
++#define valid_big5head(c)	(0xA1 <= (zend_uchar)(c) && (zend_uchar)(c) <= 0xF9)
++#define valid_big5tail(c)	((0x40 <= (zend_uchar)(c) && (zend_uchar)(c) <= 0x7E) || \
++							(0xA1 <= (zend_uchar)(c) && (zend_uchar)(c) <= 0xFE))
+ 
+ #define isbig5code(c,d) (isbig5head(c) && isbig5tail(d))
+ 
+-- 
+2.47.3
+

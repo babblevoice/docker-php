@@ -1,0 +1,46 @@
+From b52e226469600db2066c460ea801d6dea91297b6 Mon Sep 17 00:00:00 2001
+From: "Claude Opus 5.6" <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 09:28:23 +0000
+Subject: [PATCH] mysqlnd: clear a malformed row's values once they are freed
+
+Adapts the CVE-2024-8929 fix to PHP 7.4, where the result set already owns a
+row while it is being decoded. Clearing each value after freeing it means the
+result set's own clean-up has nothing left to do for that row.
+
+Written for docker-php. Must be applied after the CVE-2024-8929 and
+CVE-2025-1218 patches.
+---
+ ext/mysqlnd/mysqlnd_wireprotocol.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/ext/mysqlnd/mysqlnd_wireprotocol.c b/ext/mysqlnd/mysqlnd_wireprotocol.c
+index 574b1a8c..b301d55a 100644
+--- a/ext/mysqlnd/mysqlnd_wireprotocol.c
++++ b/ext/mysqlnd/mysqlnd_wireprotocol.c
+@@ -1611,6 +1611,7 @@ php_mysqlnd_rowp_read_binary_protocol(MYSQLND_ROW_BUFFER * row_buffer, zval * fi
+ 			if (rbs <= row_position) {
+ 				for (j = 0, current_field = start_field; j < i; current_field++, j++) {
+ 					zval_ptr_dtor(current_field);
++					ZVAL_UNDEF(current_field); /* the result set still owns the row */
+ 				}
+ 				php_error_docref(NULL, E_WARNING, "Malformed server packet. No packet space left for the field");
+ 				DBG_RETURN(FAIL);
+@@ -1619,6 +1620,7 @@ php_mysqlnd_rowp_read_binary_protocol(MYSQLND_ROW_BUFFER * row_buffer, zval * fi
+ 			if (p == NULL) {
+ 				for (j = 0, current_field = start_field; j < i; current_field++, j++) {
+ 					zval_ptr_dtor(current_field);
++					ZVAL_UNDEF(current_field); /* the result set still owns the row */
+ 				}
+ 				DBG_RETURN(FAIL);
+ 			}
+@@ -1703,6 +1705,7 @@ php_mysqlnd_rowp_read_text_protocol_aux(MYSQLND_ROW_BUFFER * row_buffer, zval *
+ 			php_error_docref(NULL, E_WARNING, "Malformed server packet. Field length pointing after end of packet");
+ 			for (j = 0, current_field = start_field; j < i; current_field++, j++) {
+ 				zval_ptr_dtor(current_field);
++				ZVAL_UNDEF(current_field); /* the result set still owns the row */
+ 			}
+ 			DBG_RETURN(FAIL);
+ 		} else {
+-- 
+2.47.3
+

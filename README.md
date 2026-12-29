@@ -6,10 +6,10 @@ Simple build for docker with additional modules from source. Examples for compos
 
 PHP 7.4 is end-of-life, so the image recompiles the official 7.4.33 image's PHP with the security fixes in `patches/`, applied in file-name order:
 
-- From 7.4.33-0.3.8, CVE-2026-109618 and CVE-2026-109619 (php2shell): the PHP security team's own 7.4 backport, `git format-patch -1 712e60f9` from php-src.
-- From 7.4.33-0.3.9, CVE-2026-126714: a session file is emptied before every write, so a write that is cut short can no longer leave part of the previous session behind for PHP to unserialise. Upstream fixed it in PHP 8.2.36 (php-src 41c0941a) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, unaltered apart from its context.
-- From 7.4.33-0.3.9, CVE-2026-129289: PHP-FPM no longer lets unread bytes of one request's body be read as a new request on a connection the front end keeps open. Upstream fixed it in PHP 8.2.36 (php-src 28014fd0) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, with its two tests using `strpos()` in place of `str_contains()`, which 7.4 does not have.
-- From 7.4.33-0.3.10, the PHP 8.2.37 fixes (NHS cyber alert CC-4926) for code this image contains, as backported to 7.4 by Remi Collet in [php-src-security](https://github.com/remicollet/php-src-security):
+- CVE-2026-109618 and CVE-2026-109619 (php2shell): the PHP security team's own 7.4 backport, `git format-patch -1 712e60f9` from php-src.
+- CVE-2026-126714: a session file is emptied before every write, so a write that is cut short can no longer leave part of the previous session behind for PHP to unserialise. Upstream fixed it in PHP 8.2.36 (php-src 41c0941a) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, unaltered apart from its context.
+- CVE-2026-129289: PHP-FPM no longer lets unread bytes of one request's body be read as a new request on a connection the front end keeps open. Upstream fixed it in PHP 8.2.36 (php-src 28014fd0) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, with its two tests using `strpos()` in place of `str_contains()`, which 7.4 does not have.
+- The PHP 8.2.37 fixes (NHS cyber alert CC-4926) for code this image contains, as backported to 7.4 by Remi Collet in [php-src-security](https://github.com/remicollet/php-src-security):
   - CVE-2026-151070: SQL injection through `PDO::quote()` and emulated prepares on a gb18030 connection.
   - CVE-2026-128988: `escapeshellarg()` and `escapeshellcmd()` mishandling multibyte characters. The same commit fixes CVE-2026-150185, which only affects thread-safe builds, and this isn't one.
   - CVE-2024-8928: temporary files left on the disk when a request ends abnormally. The php2shell patch made this easier to hit, because it ends the worker on the spot at `memory_limit`.
@@ -17,10 +17,10 @@ PHP 7.4 is end-of-life, so the image recompiles the official 7.4.33 image's PHP 
   - CVE-2026-150728: the session files handler using a session ID in a path before checking it.
   - CVE-2026-150690: OPcache shared memory type confusion. `opcache.so` is in the image but not loaded.
   - CVE-2026-150387: XSS in the sample FPM status page, which is in the image but not served.
-- From 7.4.33-0.3.10, two more mysqlnd fixes:
+- Two more mysqlnd fixes:
   - `php-7.4-mysqlnd-row-cleanup.patch`: adapts the CVE-2024-8929 fix to how PHP 7.4 cleans up a malformed row. This patch is our own.
   - `php-7.4-mysqlnd-big5.patch`: SQL injection on a big5 connection, the same kind as CVE-2026-151070. Upstream fixed it in PHP 8.2 as an ordinary bug (php-src df4dd82e).
-- From 7.4.33-0.3.10, the older CVE fixes that 7.4.33 never got, for the parts this image builds. They come from the same branch, one `php-7.4-older-NN-CVE-….patch` file per CVE, 41 in all. The numbers keep them in the order they must be applied:
+- The older CVE fixes that 7.4.33 never got, for the parts this image builds. They come from the same branch, one `php-7.4-older-NN-CVE-….patch` file per CVE, 41 in all. The numbers keep them in the order they must be applied:
   - PHP-FPM: CVE-2026-129291 (code running in a worker could become root), CVE-2026-91768 (`listen.allowed_clients` compared only part of an IPv6 address), CVE-2024-9026 (workers could alter log lines), CVE-2026-6735 and CVE-2026-129292 (XSS in the status page).
   - Requests and sessions: CVE-2024-8925 (multipart boundaries), CVE-2023-0662 (the half the php2shell patch doesn't have: one warning per request for too many uploads, not one per file), CVE-2024-2756 (`__Host-` and `__Secure-` cookies), CVE-2026-115560 (upload progress off by default).
   - Passwords: CVE-2023-0567 and CVE-2024-3096 (`password_verify()` accepting a wrong password).
@@ -35,7 +35,7 @@ PHP 7.4 is end-of-life, so the image recompiles the official 7.4.33 image's PHP 
 
   The rest of the branch is left out: it is for parts not built here, or has no CVE and none of these fixes needs it. Four of the fixes left out are security advisories without a CVE that do affect parts built here: GHSA-wg4p-4hqh-c3g9 (XML parser), GHSA-www2-q4fc-65wf (DNS functions), GHSA-ch8v-r6jh-4vvr (`FILTER_SANITIZE_ENCODED`) and GHSA-4w77-75f9-2c8w (the `php -S` development server).
 
-- From 7.4.33-0.3.10, `php-7.4-prepared-column-count.patch`: PHP crashed when a prepared statement was run again after its number of columns had changed, for example a `SELECT *` after a migration added a column. PDO's default settings were affected. It has no CVE. The patch combines two upstream fixes (php-src bfa69d27bc and ca5d4821) with two changes 7.4 needs.
+- `php-7.4-prepared-column-count.patch`: PHP crashed when a prepared statement was run again after its number of columns had changed, for example a `SELECT *` after a migration added a column. PDO's default settings were affected. It has no CVE. The patch combines two upstream fixes (php-src bfa69d27bc and ca5d4821) with two changes 7.4 needs.
 
 The other 8.2.37 fixes don't apply: the Apache module (CVE-2026-151113, CVE-2026-150630), SOAP (CVE-2026-151055, CVE-2026-151056) and PDO Firebird (CVE-2026-151112) aren't built here, and 7.4 has neither the OPcache JIT (CVE-2026-150691) nor the time zone code behind CVE-2026-150739.
 
@@ -96,5 +96,5 @@ This will build x86 and arm. The version number is `<phpversion>-<thisbuildversi
 
 ```sh
 docker buildx prune
-docker buildx build --platform linux/amd64,linux/arm64 -t tinpotnick/php:7.4.33-0.3.10 . --push
+docker buildx build --platform linux/amd64,linux/arm64 -t tinpotnick/php:7.4.33-0.3.8 . --push
 ```

@@ -6,9 +6,9 @@ Simple build for docker with additional modules from source. Examples for compos
 
 PHP 7.4 is end-of-life, so the image recompiles the official 7.4.33 image's PHP with the security fixes in `patches/`, applied in file-name order:
 
-- From 7.4.33-0.3.8, CVE-2026-109618 and CVE-2026-109619 (php2shell): the PHP security team's own 7.4 backport, `git format-patch -1 712e60f9` from php-src.
-- From 7.4.33-0.3.9, CVE-2026-126714: a session file is emptied before every write, so a write that is cut short can no longer leave part of the previous session behind for PHP to unserialise. Upstream fixed it in PHP 8.2.36 (php-src 41c0941a) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, unaltered apart from its context.
-- From 7.4.33-0.3.9, CVE-2026-129289: PHP-FPM no longer lets unread bytes of one request's body be read as a new request on a connection the front end keeps open. Upstream fixed it in PHP 8.2.36 (php-src 28014fd0) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, with its two tests using `strpos()` in place of `str_contains()`, which 7.4 does not have.
+- CVE-2026-109618 and CVE-2026-109619 (php2shell): the PHP security team's own 7.4 backport, `git format-patch -1 712e60f9` from php-src.
+- CVE-2026-126714: a session file is emptied before every write, so a write that is cut short can no longer leave part of the previous session behind for PHP to unserialise. Upstream fixed it in PHP 8.2.36 (php-src 41c0941a) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, unaltered apart from its context.
+- CVE-2026-129289: PHP-FPM no longer lets unread bytes of one request's body be read as a new request on a connection the front end keeps open. Upstream fixed it in PHP 8.2.36 (php-src 28014fd0) and published no 7.4 fix; the patch is that commit cherry-picked onto 7.4.33, with its two tests using `strpos()` in place of `str_contains()`, which 7.4 does not have.
 
 Extensions must be built from this image (`docker-php-ext-install`), not copied in from another one, because the php2shell patch changes inline code in the Zend headers. Composer runs on the patched PHP too.
 
@@ -50,5 +50,5 @@ This will build x86 and arm. The version number is `<phpversion>-<thisbuildversi
 
 ```sh
 docker buildx prune
-docker buildx build --platform linux/amd64,linux/arm64 -t tinpotnick/php:7.4.33-0.3.9 . --push
+docker buildx build --platform linux/amd64,linux/arm64 -t tinpotnick/php:7.4.33-0.3.8 . --push
 ```
